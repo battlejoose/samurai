@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.world/
+.tmp/
+*.log
+test-results/
+playwright-report/

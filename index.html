@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+    <meta name="theme-color" content="#eee5d2" />
+    <title>Ronin — Way of the Blade</title>
+    <link rel="icon" href="/mon.svg" />
+    <link rel="preload" href="/dawn.png" as="image" />
+    <link rel="preload" href="/ronin.png" as="image" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="world" tabindex="-1" aria-label="Battlefield" hidden></canvas>
+    <main id="home">
+      <div class="print"></div>
+      <div id="leaves" aria-hidden="true"></div>
+      <section class="menu">
+        <h1><img src="/ronin.png" alt="Ronin" /><span class="seal" lang="ja">浪人</span></h1>
+        <div class="subtitle"><i></i> Way of the Blade <i></i></div>
+        <nav aria-label="Main menu">
+          <button class="active" data-action="online" data-icon="fight">Enter World</button>
+          <button data-action="training" data-icon="gate">Training</button>
+          <button data-action="armory" data-icon="helmet">Armory</button>
+          <button data-action="settings" data-icon="settings">Settings</button>
+        </nav>
+      </section>
+      <div class="utilities">
+        <button data-action="audio" data-icon="sound" aria-label="Mute sound" title="Mute sound"></button>
+        <b></b>
+        <button
+          data-action="fullscreen"
+          data-icon="expand"
+          aria-label="Full screen"
+          title="Full screen"
+        ></button>
+      </div>
+      <footer>
+        <div id="status"><i></i><span>Connecting</span><b></b><small data-icon="bars"></small></div>
+        <button data-action="controls" data-icon="controls">Controls</button>
+      </footer>
+    </main>
+    <div id="hud" hidden>
+      <div class="shade"></div>
+      <div id="damage"></div>
+      <div id="labels"></div>
+      <div class="location"><span id="place"></span><span id="objective"></span></div>
+      <div id="notice"></div>
+      <div id="guard" hidden>
+        <svg viewBox="-40 -40 80 80" fill="none" stroke="currentColor">
+          <circle r="35" fill="#21160b52" stroke-opacity=".67" />
+          <path d="M0-35v5M0 35v-5M-35 0h5M35 0h-5" stroke-width="2" />
+          <path d="M0-3 3 0 0 3-3 0z" fill="currentColor" opacity=".6" />
+          <g id="guardPose">
+            <path d="M0-18V7M-4 7h8M0 7v7" stroke-width="2.4" />
+            <circle r="1.6" cy="-19" fill="currentColor" />
+          </g>
+        </svg>
+        Guard
+      </div>
+      <div class="vitals">
+        <img src="/mon.svg" alt="" />
+        <div>
+          <strong id="myName"></strong><small id="rank"></small>
+          <div class="meter"><div id="health"></div></div>
+          <div class="meter slim"><div id="stamina"></div></div>
+        </div>
+      </div>
+      <div id="keys"></div>
+      <div id="hint">
+        <span data-icon="left">Drag to swing</span><span data-icon="right">Drag to deflect</span
+        ><span><kbd>WASD</kbd> Move</span><span><kbd>Space</kbd> Step</span>
+      </div>
+      <div id="end" hidden>
+        <h2></h2>
+        <p></p>
+      </div>
+      <button id="mobileMenu" data-action="pause" aria-label="Menu">Ⅱ</button>
+      <div id="touch"><span>Move</span><span>Attack</span><span>Guard</span></div>
+    </div>
+    <div id="loading" hidden>
+      <img src="/mon.svg" alt="" />
+      <p>Entering the valley</p>
+    </div>
+    <dialog aria-labelledby="heading"><div id="panel"></div></dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
