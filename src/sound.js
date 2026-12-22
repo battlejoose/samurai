@@ -85,6 +85,12 @@ export function sound(type, p = 1) {
     rustle(3800, 0.22, 0.75 * p, 0, 0.002)
     tone(288, 80, 0.14, 0.35 * p)
   }
+  if (type === 'counter') {
+    // A low pulse under the existing contact and a bright two-note ring.
+    tone(148, 49, 0.27, 0.26 * p, 0.018, 0.006)
+    tone(1175, 1171, 0.54, 0.105 * p, 0.04)
+    tone(1760, 1756, 0.39, 0.072 * p, 0.079)
+  }
   if (type === 'hit' || type === 'kill') {
     tone(157, 28, 0.46, 0.63 * p)
     rustle(340, 0.36, 0.85 * p)

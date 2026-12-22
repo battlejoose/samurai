@@ -136,7 +136,7 @@ function controls() {
     'controls',
     'Controls',
     [
-      ['Swing', 'Hold left mouse + drag'],
+      ['Swing', 'Hold left, pull back, reverse'],
       ['Guard & deflect', 'Hold right mouse + drag'],
       ['Move', 'W A S D'],
       ['Quickstep', 'Space + direction'],
@@ -149,7 +149,8 @@ function controls() {
     ]
       .map(([a, b]) => '<div class="row"><span>' + a + '</span><span>' + b + '</span></div>')
       .join('') +
-      '<p>Draw a broad stroke to build momentum. Aim your guard into an incoming swing to knock it aside. Watch the gold stamina bar and give yourself time to recover.</p>'
+      '<p>Hold left and pull back until the gold meter fills. Reverse to swing or release to cancel. A full, fast swing can win in one hit.</p>' +
+      '<p>Hold right and drag toward the incoming swing. Every block gives you a chance to counter. A timed parry gives you longer. If blocked, you can guard immediately.</p>'
   )
 }
 function options() {

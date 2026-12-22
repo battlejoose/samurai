@@ -1,5 +1,14 @@
 import { createFighter, botInput, step } from '../shared/sim.js'
-import { shrines, CAPACITY, CAPTURE_RADIUS, RESPAWN, distance, bearing, neutral } from '../shared/realm.js'
+import {
+  shrines,
+  CAPACITY,
+  CAPTURE_RADIUS,
+  RESPAWN,
+  distance,
+  bearing,
+  neutral,
+  mergeDrag,
+} from '../shared/realm.js'
 import { prepareSnapshot } from '../shared/wire.js'
 
 const guards = [
@@ -25,19 +34,20 @@ const spawns = [
 const tick = 1 / 120
 const clamp = (v, m) => (Number.isFinite(v) ? Math.min(m, Math.max(-m, v)) : 0)
 export function readInput(previous, p) {
-  // A release packet can arrive in the same physics tick as the drag. Let
-  // the outstanding displacement reach the blade with its original button.
-  const carry = !p.attack && !p.guard && (previous.dx || previous.dy)
+  const drag = mergeDrag(previous, {
+    guard: p.guard === true,
+    attack: p.attack === true,
+    dash: p.dash === true,
+    dx: clamp(p.dx, 320),
+    dy: clamp(p.dy, 320),
+  })
   return {
     moveX: clamp(p.moveX, 1),
     moveZ: clamp(p.moveZ, 1),
     yaw: clamp(p.yaw, 20),
-    guard: carry ? previous.guard : p.guard === true,
-    attack: carry ? previous.attack : p.attack === true,
-    dash: previous.dash || p.dash === true,
-    release: !!carry,
-    dx: clamp(previous.dx + clamp(p.dx, 320), 320),
-    dy: clamp(previous.dy + clamp(p.dy, 320), 320),
+    ...drag,
+    dx: clamp(drag.dx, 320),
+    dy: clamp(drag.dy, 320),
   }
 }
 

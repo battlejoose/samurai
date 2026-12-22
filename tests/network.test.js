@@ -52,6 +52,7 @@ test('31-byte records preserve roster slots, blade positions and viewer-specific
   assert.deepEqual([one.hp, one.stamina, one.vx, one.vz, one.dashTime], [57, 44, 5.8, -1.114, 0.153])
   assert.ok(Math.abs(one.yaw + Math.PI / 2) < 0.00006)
   assert.ok(Math.abs(one.windup - a.windup) < 0.002 && Math.abs(one.stun - a.stun) <= 0.002)
+  assert.equal(one.recovery, 0)
   for (const [original, result] of [
     [a, one],
     [c, two],
@@ -73,6 +74,20 @@ test('31-byte records preserve roster slots, blade positions and viewer-specific
   assert.ok(distant.fighters[0].tip.x < -32.767)
   assert.throws(() => decodeSnapshot(bare.subarray(0, -1), roster), /header/)
   assert.throws(() => decodeSnapshot(bare, roster.slice(0, 2)), /record/)
+})
+
+test('multiplayer shows immediate defense during attack recovery without confusing it with windup', () => {
+  const f = createFighter('a', 0, 0, 0)
+  f.mode = 'guard'
+  f.recovery = 0.642
+  const events = [{ type: 'parry', from: 'b', to: 'a', opening: 0.9 }]
+  const out = decodeSnapshot(prepareSnapshot([f], events)(f), [{ id: f.id }])
+  const [defender] = out.fighters
+  assert.equal(defender.mode, 'guard')
+  assert.ok(Math.abs(defender.recovery - f.recovery) < 0.003)
+  assert.equal(defender.windup, 0)
+  assert.equal(defender.stun, 0)
+  assert.deepEqual(out.events, events)
 })
 
 async function sandbox(t) {
@@ -237,14 +252,15 @@ test('earned stats survive a reconnect and a fresh server process', async (t) =>
       const x = me.x - rival.x,
         z = me.z - rival.z,
         gap = Math.hypot(x, z)
-      const attack = gap < 1.7 && me.mode === 'idle'
+      // Hold through the draw, wait for server-confirmed readiness, then reverse.
+      const draw = gap < 2 && me.mode === 'idle'
       player.send({
         type: 'move',
         yaw: Math.atan2(x, z),
         moveZ: gap > 1.55 ? 1 : 0,
         dash: i === 0,
-        attack,
-        dy: attack ? 160 : 0,
+        attack: draw || me.windup > 0,
+        dy: draw ? -215 : me.windup === 1 ? 320 : 0,
       })
     }
     assert.ok(earned > 0, 'expected experience from a server-resolved duel')

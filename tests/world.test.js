@@ -54,6 +54,16 @@ test('contested shrines reset, rejoining with a different ID cannot farm claims'
   assert.ok(!JSON.stringify(restored.sites).includes(a.key))
 })
 
+test('switching buttons between simulation ticks keeps each drag separate and prioritizes guard', () => {
+  let p = readInput(neutral(0), { attack: true, dx: 150, dy: -98 })
+  p = readInput(p, { attack: true, guard: true, dx: 0, dy: 50 })
+  assert.deepEqual([p.guard, p.attack, p.dx, p.dy], [true, false, 0, 50])
+  p = readInput(p, { guard: true, dx: 5, dy: 40 })
+  assert.deepEqual([p.dx, p.dy], [5, 90])
+  p = readInput(p, { attack: true, dx: -100, dy: 0 })
+  assert.deepEqual([p.guard, p.attack, p.dx, p.dy], [false, true, -100, 0])
+})
+
 test('input limits, same-tick release, health recovery and respawn', () => {
   const w = vacant(),
     p = human('Miki')

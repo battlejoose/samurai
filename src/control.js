@@ -122,17 +122,27 @@ export function controller(canvas, options, onRestart) {
   })
   listen(window, 'keyup', (e) => keys.delete(e.code))
   listen(canvas, 'contextmenu', (e) => e.preventDefault())
+  function press(mask) {
+    // A new guard must not inherit the last few pixels of the attack.
+    if (dragMode && (mask ^ dragMode) & 2) dragMode = dx = dy = 0
+    buttons = mask
+  }
+  // Pointerdown only fires for the first mouse button. Pick up a right
+  // press during a left drag even when the mouse has stopped moving.
+  listen(canvas, 'mousedown', (e) => {
+    if (active && !e.sourceCapabilities?.firesTouchEvents) press(e.buttons)
+  })
   listen(canvas, 'pointerdown', (e) => {
     if (!active) return
     if (e.pointerType === 'touch') {
       const at = e.clientX / innerWidth
       const mode = at < 0.34 ? 'move' : e.clientY < innerHeight * 0.38 ? 'look' : at < 0.69 ? 1 : 2
       touches.set(e.pointerId, { mode, x: e.clientX, y: e.clientY })
-      if (typeof mode === 'number') buttons |= mode
+      if (typeof mode === 'number') press(buttons | mode)
       canvas.setPointerCapture(e.pointerId)
       return
     }
-    buttons = e.buttons
+    press(e.buttons)
     if (!document.pointerLockElement) {
       canvas.setPointerCapture?.(e.pointerId)
       canvas.requestPointerLock?.()?.catch(() => {})
@@ -152,7 +162,7 @@ export function controller(canvas, options, onRestart) {
     if (!active || (!e.buttons && !document.pointerLockElement && e.target !== canvas)) return
     if (e.sourceCapabilities?.firesTouchEvents) return
     if (e.buttons & 3) {
-      buttons = e.buttons
+      press(e.buttons)
       drag(e.movementX, e.movementY)
     } else look(e.movementX, e.movementY)
   })

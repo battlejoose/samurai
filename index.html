@@ -48,12 +48,13 @@
       <div id="notice"></div>
       <div id="guard" hidden>
         <svg viewBox="-40 -40 80 80" fill="none" stroke="currentColor">
-          <circle r="35" fill="#21160b52" stroke-opacity=".67" />
-          <path d="M0-35v5M0 35v-5M-35 0h5M35 0h-5" stroke-width="2" />
-          <path d="M0-3 3 0 0 3-3 0z" fill="currentColor" opacity=".6" />
-          <g id="guardPose">
-            <path d="M0-18V7M-4 7h8M0 7v7" stroke-width="2.4" />
-            <circle r="1.6" cy="-19" fill="currentColor" />
+          <circle r="35" fill="#21160b85" stroke-opacity=".72" />
+          <path d="M0-35v4M0 35v-4M-35 0h4M35 0h-4" stroke-width="2" />
+          <path d="M-25-25l2 2M25-25l-2 2M-25 25l2-2M25 25l-2-2" opacity=".65" />
+          <path d="M0-3 3 0 0 3-3 0z" fill="currentColor" opacity=".55" />
+          <g id="guardPose" stroke-linecap="round">
+            <line id="guardBlade" stroke="#fff9db" stroke-width="3" />
+            <path d="M-5 0H0M0-4V4" stroke="#ffc963" stroke-width="2.5" />
           </g>
         </svg>
         Guard
@@ -67,9 +68,14 @@
         </div>
       </div>
       <div id="keys"></div>
+      <div id="backswing" hidden>
+        <span id="swingCue"></span>
+        <div class="drawTrack" aria-hidden="true"><i id="drawFill"></i></div>
+      </div>
       <div id="hint">
-        <span data-icon="left">Drag to swing</span><span data-icon="right">Drag to deflect</span
-        ><span><kbd>WASD</kbd> Move</span><span><kbd>Space</kbd> Step</span>
+        <span data-icon="left"><b>Hold left.</b> Pull back, then reverse.</span>
+        <span data-icon="right">Drag toward the attack</span>
+        <span><kbd>WASD</kbd> Move</span><span><kbd>Space</kbd> Step</span>
       </div>
       <div id="end" hidden>
         <h2></h2>

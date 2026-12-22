@@ -10,12 +10,13 @@ import { sound } from './sound.js'
 import { obstacles } from '../shared/terrain.js'
 import { distance, angleDiff, neutral, bearing } from '../shared/realm.js'
 
-function follow(camera, me, yaw, pitch, close, shake, time) {
+function follow(camera, me, yaw, pitch, close, wide, shake, time) {
   const dead = !me.hp
   const progress = dead ? Math.min(1, me.deadTime * 0.82) : 0
   const portrait = camera.aspect < 1.05
-  const back = (portrait ? 2.04 : 1.49) - 0.23 * close + 1.65 * progress
-  const side = (portrait ? 0.75 : 1.02) + 0.39 * close
+  const back =
+    (portrait ? 2.04 : 1.49) - 0.23 * close + 1.65 * progress + (portrait ? 1.1 : 0.96 - 0.39 * close) * wide
+  const side = (portrait ? 0.75 : 1.02) + 0.39 * close + (portrait ? 0.18 : 0.36 + 0.25 * close) * wide
   yaw += progress * 1.36
   const c = Math.cos(yaw),
     s = Math.sin(yaw)
@@ -39,8 +40,16 @@ function follow(camera, me, yaw, pitch, close, shake, time) {
     me.z + dz * scale
   )
   camera.rotation.set(
-    -0.12 - 0.18 * close - 0.32 * progress + pitch + shake * (Math.random() - 0.5),
-    yaw + (portrait ? 0.214 : 0.187) + close * (portrait ? 0.167 : 0.289) + shake * (Math.random() - 0.5),
+    -0.12 -
+      0.18 * close +
+      (0.04 + 0.09 * close) * wide -
+      0.32 * progress +
+      pitch +
+      shake * (Math.random() - 0.5),
+    yaw +
+      (portrait ? 0.214 : 0.187 + 0.056 * wide) +
+      close * (portrait ? 0.167 : 0.289) +
+      shake * (Math.random() - 0.5),
     shake * (Math.random() - 0.5),
     'YXZ'
   )
@@ -69,13 +78,14 @@ export function createGame(options) {
     steps = 0,
     frame = 0,
     closeness = 0,
+    wide = 0,
     realm = 0
   let finishing = null,
     focusDown = 0
   const control = controller(canvas, options, () => s.restart())
   function spawn(angle) {
     yaw = angle
-    closeness = focusDown = 0
+    closeness = focusDown = wide = 0
     finishing = null
     control.reset(angle)
     fx.clear()
@@ -171,7 +181,10 @@ export function createGame(options) {
     closeness += (T.MathUtils.clamp((4.2 - range) * 0.41, 0, 1) - closeness) * (1 - Math.exp(-dt * 9))
     focusDown +=
       ((finishing ? Math.min(0.29, victim.deadTime * 0.56) : 0) - focusDown) * (1 - Math.exp(-dt * 8))
-    const scale = follow(camera, me, yaw, control.pitch - focusDown, closeness, shake, time)
+    // Give the backswing room, keeping the framing steady through the return.
+    const space = me.mode === 'attack' ? Math.max(wide, me.windup) : me.mode === 'guard' ? 0.5 : 0
+    wide += (space - wide) * (1 - Math.exp(-dt * (space > wide ? 13 : 5)))
+    const scale = follow(camera, me, yaw, control.pitch - focusDown, closeness, wide, shake, time)
     const visible = s.fighters
       .filter((f) => f === me || distance(me, f) < 26)
       .sort((a, b) => distance(me, a) - distance(me, b))

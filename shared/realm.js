@@ -36,6 +36,22 @@ export const neutral = (yaw) => ({
   dy: 0,
   dash: false,
 })
+// Several inputs may arrive before one physics step. Preserve the end of
+// a drag on release, but never transfer motion between an attack and a guard.
+export function mergeDrag(previous, input) {
+  const release = !input.attack && !input.guard && !!(previous.dx || previous.dy)
+  const guard = release ? previous.guard : input.guard
+  const attack = !guard && (release ? previous.attack : input.attack)
+  const same = guard === previous.guard && attack === previous.attack
+  return {
+    attack,
+    guard,
+    release,
+    dx: (same ? previous.dx : 0) + (input.attack || input.guard ? input.dx : 0),
+    dy: (same ? previous.dy : 0) + (input.attack || input.guard ? input.dy : 0),
+    dash: previous.dash || input.dash,
+  }
+}
 export function province(i) {
   const names = ['Akane', 'Kasumi', 'Yamato', 'Asahi', 'Aki', 'Izumo', 'Izu', 'Noto']
   return names[i % names.length] + (i >= names.length ? ' ' + (Math.floor(i / names.length) + 1) : '')

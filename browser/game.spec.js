@@ -13,12 +13,6 @@ async function enter(page, button) {
   await expect(page.locator('#hud')).toBeVisible()
   await expect(page.locator('#place')).not.toBeEmpty()
 }
-async function drag(page, button, x, y) {
-  await page.mouse.move(528, 300)
-  await page.mouse.down({ button })
-  await page.mouse.move(528 + x, 300 + y, { steps: 5 })
-  await page.mouse.up({ button })
-}
 
 test('menu, gear, settings, touch layout and saved preferences', async ({ page }) => {
   const errors = []
@@ -54,13 +48,33 @@ test('training starts on input, receives swings and guard, restarts and exits', 
   watch(page, errors)
   await enter(page, 'Training')
   await expect(page.locator('#objective')).toHaveText('Move or drag to begin')
-  await drag(page, 'left', -203, 13)
+  await page.mouse.move(528, 300)
+  await page.mouse.down()
+  await page.mouse.move(448, 300, { steps: 3 })
+  await expect(page.locator('#swingCue')).toHaveText('Draw back')
+  await page.mouse.move(270, 300, { steps: 4 })
+  await expect(page.locator('#backswing')).toBeVisible()
+  await expect(page.locator('#swingCue')).toHaveText('Swing through')
+  await page.mouse.move(710, 300, { steps: 4 })
+  await page.mouse.up()
+  await expect(page.locator('#backswing')).toBeHidden()
   await expect(page.locator('#objective')).toContainText('Takeshi')
   await expect(page.locator('#stamina')).not.toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
+  await page.mouse.down()
   await page.mouse.down({ button: 'right' })
-  await page.mouse.move(460, 225, { steps: 4 })
   await expect(page.locator('#guard')).toBeVisible()
+  await page.mouse.move(710, 155, { steps: 4 })
+  // A straight upward drag should show a level blade above the dial center.
+  await expect
+    .poll(() =>
+      page.locator('#guardPose').evaluate((el) => {
+        const m = el.transform.baseVal.consolidate().matrix
+        return m.f < -12 && Math.abs(m.b) < 0.06
+      })
+    )
+    .toBe(true)
   await page.mouse.up({ button: 'right' })
+  await page.mouse.up()
   await expect(page.locator('#guard')).toBeHidden()
   await page.keyboard.press('r')
   await expect(page.locator('#objective')).toHaveText('Move or drag to begin')
@@ -72,6 +86,19 @@ test('training starts on input, receives swings and guard, restarts and exits', 
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Return to title' }).click()
   await expect(page.locator('#home')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('a held guard against the first training swing shows a counter window', async ({ page }) => {
+  const errors = []
+  watch(page, errors)
+  await enter(page, 'Training')
+  await page.mouse.move(650, 340)
+  await page.mouse.down({ button: 'right' })
+  await page.mouse.move(510, 340, { steps: 4 })
+  await expect(page.locator('#objective.opening')).toHaveText('Counter', { timeout: 15000 })
+  await expect(page.locator('#objective')).toContainText('Takeshi')
+  await page.mouse.up({ button: 'right' })
   expect(errors).toEqual([])
 })
 

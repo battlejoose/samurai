@@ -28,8 +28,8 @@ Choose **Armory** to change your name, helmet and scarf. You can drag the previe
 
 | Control | Action |
 | --- | --- |
-| Hold left mouse and drag | Swing along the drag. A broad sweep builds momentum. Reverse while holding to change direction. |
-| Hold right mouse and drag | Set your guard position. Move into the incoming swing at contact to increase deflection. A small diagram follows the solved guard. |
+| Hold left mouse and drag | Pull out in any direction until the gold meter says **Swing through**. Keep holding and reverse through the target. A full, fast swing can win in one hit. Release during the backswing to cancel. |
+| Hold right mouse and drag | Aim toward the incoming swing. Drag down to cover both legs. The dial shows your blade in white and grip in gold. Moving into the swing just before contact gives a stronger parry. |
 | W A S D | Move relative to your facing. With focus on, A and D circle the opponent. |
 | Space plus movement | Quickstep. Space alone retreats. |
 | Q | Cycle opponents. |
@@ -37,6 +37,8 @@ Choose **Armory** to change your name, helmet and scarf. You can drag the previe
 | R | Reset a training duel. |
 | M | Open or close the province map and renown board in the shared world. |
 | Escape | Release the cursor and open the menu. Only training pauses. |
+
+After a block, **Counter** shows how long the other fighter's attack is delayed. Start a fresh backswing while you have the opening. If you see **Attack delayed**, you can still guard immediately. Block the counter to get your turn back.
 
 Touch support is basic. Drag on the left third to move, the lower middle to attack and the lower right to guard. Drag on the upper right to look around while unfocused.
 

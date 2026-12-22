@@ -24,6 +24,7 @@
 }
 .location,
 #notice,
+#backswing,
 #hint,
 #end {
   position: absolute;
@@ -48,8 +49,38 @@
   font-size: 0.99em;
   margin-top: 0.45em;
 }
+#objective.opening {
+  position: relative;
+  min-width: 7em;
+  padding: 0 0.3em 0.4em;
+  margin-top: 0.25em;
+  font: 700 1.16em var(--title);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #ffe493;
+  text-shadow:
+    0 1px 3px #160a03,
+    0 0 9px #2e1602;
+}
+#objective.delayed {
+  color: #ffb89d;
+}
+#objective.opening::before,
+#objective.opening::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: #20120ac4;
+  box-shadow: 0 1px 4px #140900;
+}
+#objective.opening::after {
+  background: currentColor;
+  box-shadow: 0 0 5px currentColor;
+  transform: scaleX(var(--remaining));
+}
 #notice {
-  top: 18%;
+  top: max(18%, calc(4.2% + 3.1em));
   font: 700 1.45em var(--title);
   letter-spacing: 0.1em;
   transition: opacity 0.22s;
@@ -65,13 +96,13 @@
   text-transform: uppercase;
 }
 #guard svg {
-  width: 6em;
+  width: 6.3em;
   display: block;
   margin-bottom: 0.25em;
   filter: drop-shadow(0 1px 3px #140900);
 }
 #guardPose {
-  filter: drop-shadow(0 0 2px #ffe3ac);
+  filter: drop-shadow(0 1px 1px #140900) drop-shadow(0 0 1.5px #ffe3ac9c);
 }
 #labels > div {
   position: absolute;
@@ -180,13 +211,59 @@
   right: var(--gap);
   gap: 0.72em;
 }
-#hint {
+#hint,
+#backswing {
   bottom: calc(var(--gap) + 0.5em);
+}
+#backswing {
+  width: 12em;
+  font: 700 0.94em var(--title);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: #ffebbf;
+}
+.drawTrack {
+  position: relative;
+  margin-top: 0.5em;
+  height: 3px;
+  background: #24170dcf;
+  outline: 1px solid #fbe2afa3;
+  box-shadow: 0 1px 6px #170b04;
+}
+#drawFill {
+  display: block;
+  height: 100%;
+  background: #f4c261;
+  transform-origin: left;
+}
+.drawTrack::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 0.56em;
+  height: 0.56em;
+  transform: translate(50%, -50%) rotate(45deg);
+  background: #24170d;
+  border: 1px solid currentColor;
+}
+#backswing.ready #drawFill,
+#backswing.ready .drawTrack::after {
+  background: #fff1bf;
+  box-shadow: 0 0 7px #ffb43e;
+}
+#backswing:not([hidden]) ~ #hint {
+  display: none;
+}
+#hint {
   gap: 1.1em;
   transition: opacity 0.35s;
 }
 #hint span {
   gap: 0.36em;
+}
+#hint b {
+  font-weight: 600;
 }
 kbd {
   display: inline-block;
@@ -222,15 +299,31 @@ kbd {
 #touch {
   display: none;
 }
-@media (max-width: 1160px) {
-  #hint {
+@media (max-width: 1260px) {
+  #hint,
+  #backswing {
     bottom: calc(var(--gap) + 6em);
   }
 }
-@media (pointer: coarse), (max-width: 700px) {
-  #keys,
-  #hint {
+@media (max-width: 880px) {
+  #hint span:nth-child(n + 3) {
     display: none;
+  }
+}
+@media (pointer: coarse), (max-width: 700px) {
+  #guard {
+    bottom: calc(12% + 4.5em);
+  }
+  #keys,
+  #hint span:not(:first-child),
+  #hint svg,
+  #hint b,
+  #guard:not([hidden]) ~ #hint {
+    display: none;
+  }
+  #hint,
+  #backswing {
+    bottom: calc(12% + 4.5em);
   }
   .vitals {
     bottom: 12%;

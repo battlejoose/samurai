@@ -4,7 +4,8 @@
 // trailing UTF-8 JSON carries events, sites and the viewer's own statistics.
 const version = 1,
   header = 2,
-  stride = 31
+  stride = 31,
+  recovering = 0x80
 const modes = ['idle', 'attack', 'guard', 'stagger', 'dead']
 const finishes = ['', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'gut', 'body']
 const encoder = new TextEncoder(),
@@ -18,7 +19,7 @@ function writeFighter(f, index) {
   const x = mm(f.x),
     z = mm(f.z)
   bytes[0] = index
-  bytes[1] = modes.indexOf(f.mode) | (finishes.indexOf(f.death) << 3)
+  bytes[1] = modes.indexOf(f.mode) | (finishes.indexOf(f.death) << 3) | (f.recovery ? recovering : 0)
   bytes[2] = Math.ceil(f.hp)
   bytes[3] = Math.round(f.stamina)
   view.setInt16(4, x, true)
@@ -35,7 +36,13 @@ function writeFighter(f, index) {
   view.setInt16(22, mm(f.tip.x) - x, true)
   view.setInt16(24, mm(f.tip.y), true)
   view.setInt16(26, mm(f.tip.z) - z, true)
-  bytes[28] = Math.round(f.windup * 255)
+  // Attack recovery and windup are mutually exclusive. Share their byte
+  // so guarding during recovery requires no larger multiplayer snapshots.
+  bytes[28] = f.recovery
+    ? Math.max(1, Math.min(255, Math.round(f.recovery * 250)))
+    : f.windup === 1
+      ? 255
+      : Math.min(254, Math.round(f.windup * 255))
   bytes[29] = Math.min(255, Math.round(f.stun * 250))
   bytes[30] = Math.min(255, mm(f.dashTime))
   return bytes
@@ -76,7 +83,8 @@ export function decodeSnapshot(data, roster) {
   for (let i = 0, o = header; i < count; i++, o += stride) {
     const id = roster[bytes[o]]?.id
     const mode = modes[bytes[o + 1] & 7],
-      death = finishes[bytes[o + 1] >> 3]
+      death = finishes[(bytes[o + 1] & ~recovering) >> 3]
+    const blocked = bytes[o + 1] & recovering
     if (id === undefined || !mode || death === undefined) throw Error('Invalid fighter record')
     const x = view.getInt16(o + 4, true),
       z = view.getInt16(o + 6, true)
@@ -102,7 +110,8 @@ export function decodeSnapshot(data, roster) {
         y: view.getInt16(o + 24, true) / 1000,
         z: (z + view.getInt16(o + 26, true)) / 1000,
       },
-      windup: bytes[o + 28] / 255,
+      windup: blocked ? 0 : bytes[o + 28] / 255,
+      recovery: blocked ? bytes[o + 28] / 250 : 0,
       stun: bytes[o + 29] / 250,
       dashTime: bytes[o + 30] / 1000,
     }

@@ -20,6 +20,8 @@ const gold = 0xdcb67b,
   cord = 0x584332
 const scarlet = 0x8a1019
 const sides = [-1, 1]
+const upperArm = 0.339,
+  lowerArm = 0.31
 
 // Bake each articulated part to one indexed mesh. All costume variants share
 // a single material, so details like the silk knots never add draw calls.
@@ -1423,6 +1425,8 @@ export function createWarrior({ color = '#b52820', hat = 'kasa', near = true } =
   const start = new V(),
     end = new V(),
     rest = new V()
+  const reach = new V(),
+    toBody = new THREE.Quaternion()
   const fallen = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.62, -1.58))
   const fallingHand = new THREE.Quaternion()
   let gait = 0,
@@ -1494,28 +1498,50 @@ export function createWarrior({ color = '#b52820', hat = 'kasa', near = true } =
     const breathing = (1.45 - clamp(f.stamina / 100, 0, 1) * 0.68) * sin(time * 2.76 + phase)
     const stretch = max(0, abs(hilt.x) - 0.25)
     const low = max(0, 1 - hilt.y)
-    const x = 0.032 * bounce + 0.027 * speedX + hilt.x * (0.11 + 0.34 * guard)
+    const lowGuard = guard * smooth(low, 0.08, 0.38)
+    // Let the shoulders follow a deflection without changing the fighter's
+    // position or the simulated path of the blade.
+    const recoil = dead ? 0 : stagger * smooth(f.recovery || 0, 0, 0.18)
+    const kick = recoil * clamp(1.8 * hilt.x + 0.26 * direction.x, -1, 1)
+    // Make room for a high, tucked grip, especially as it passes the brim.
+    const active = f.mode === 'attack' || f.mode === 'guard' || f.mode === 'stagger'
+    const reaching = dead ? 0 : active ? 1 : max(strike, guard, stagger)
+    const raise = clamp((hilt.y - 1.08) * 1.03, 0, 0.71)
+    // A rolling guard can put the rear hand above the grip. Follow it with
+    // the shoulders, and sink into the knees as the guard sweeps low.
+    const highGuard = guard * smooth(hilt.y - 0.18 * direction.y, 1.58, 1.93)
+    // Stay tall on a sidestep when both hands have to reach overhead.
+    const crouch = dash * (1 - highGuard)
+    const tuck = reaching * (1 - smooth(abs(hilt.x), 0.08, 0.4)) * smooth(hilt.z, -0.4 - 0.17 * raise, -0.2)
+    // Keep a dash from throwing the shoulders past the hands mid-swing.
+    const leanX = mix(speedX, clamp(speedX, -1.2, 1.2), reaching)
+    const leanZ = mix(speedZ, clamp(speedZ, -1.7, 1.7), reaching)
+    const x = 0.032 * bounce + 0.027 * leanX + hilt.x * (0.11 + 0.23 * guard)
     const y =
       0.898 +
       0.007 * breathing +
       0.029 * abs(bounce) -
       0.017 * sway -
-      0.078 * dash -
-      0.049 * guard -
-      0.205 * low -
+      0.078 * crouch -
+      0.049 * guard +
+      0.015 * highGuard -
+      (0.205 + 0.17 * guard) * low -
+      0.04 * lowGuard * max(0, direction.y) -
       0.056 * stagger
-    const z = 0.012 + 0.02 * speedZ - 0.052 * strike - 0.114 * stretch
-    const twist = -0.77 * hilt.x + 0.19 * bounce + 0.18 * stagger
+    const z = 0.012 + 0.02 * leanZ - 0.052 * strike - 0.114 * stretch + 0.14 * tuck + 0.02 * recoil
+    const twist = -0.77 * hilt.x + 0.19 * bounce + 0.18 * (stagger - recoil) - 0.34 * kick
     const lean =
       -0.122 +
       0.009 * breathing +
-      0.034 * speedZ -
-      0.096 * strike -
-      0.092 * guard -
+      0.034 * leanZ -
+      0.096 * strike +
+      0.065 * guard -
       0.38 * low -
-      0.226 * dash +
-      0.34 * stagger
-    const roll = -0.051 * bounce - 0.034 * speedX - hilt.x * (0.075 + 0.257 * guard)
+      0.226 * crouch +
+      0.34 * stagger +
+      0.055 * recoil +
+      0.28 * tuck
+    const roll = -0.051 * bounce - 0.034 * leanX - hilt.x * (0.075 + 0.257 * guard) - 0.105 * kick
     const knock = 0.095 * sin(PI * fall) - 0.031 * sin(PI * tilt)
     body.position.set(mix(x, 0.041, fall), mix(y, 0.194, fall) - knock, mix(z, 0.21, fall))
     body.rotation.set(
@@ -1524,9 +1550,37 @@ export function createWarrior({ color = '#b52820', hat = 'kasa', near = true } =
       mix(roll, -0.139, tilt),
       'YXZ'
     )
+    // First shift weight into the stroke, then let each clavicle follow its
+    // hand by a few centimetres. The grip itself always stays on the blade.
+    toBody.copy(body.quaternion).invert()
+    for (const { s: sign, hand, shoulder } of limbs) {
+      shoulder.position.set(sign * 0.221, 0.465 + 0.033 * raise + 0.07 * highGuard, 0.006)
+      hand.position.copy(hilt).addScaledVector(direction, sign === 1 ? 0 : -0.18 * sword.scale.y)
+      if (reaching < 0.001) continue
+      start.copy(shoulder.position).applyQuaternion(body.quaternion).add(body.position)
+      reach.subVectors(hand.position, start)
+      const distance = reach.length()
+      const excess = distance - upperArm - lowerArm + 0.014
+      if (excess <= 0) continue
+      reach.multiplyScalar(reaching / distance)
+      const slide = min(0.05 + 0.02 * guard, excess * 0.4)
+      shoulder.position.addScaledVector(rest.copy(reach).applyQuaternion(toBody), slide)
+      reach.multiplyScalar(min(0.16 + 0.025 * lowGuard, excess - slide))
+      reach.y = min(reach.y, 0.041 + 0.055 * highGuard)
+      body.position.add(reach)
+    }
+    // Clear the brim as the hands rise, then duck under a level high guard.
+    const lookUp = guard * smooth(hilt.y, 0.92, 1.54)
+    const overhead = lookUp * smooth(hilt.y, 1.56, 1.76)
     head.position.set(0, 0.603, -0.012).applyQuaternion(body.quaternion).add(body.position)
+    head.position.z += 0.035 * guard + 0.045 * lookUp
+    head.position.y -= 0.035 * overhead
     head.rotation.set(
-      mix(0.006 * breathing + lean * 0.31, 1.471, tilt),
+      mix(
+        0.006 * breathing + lean * 0.31 + 0.13 * guard + (helmet ? 0.26 : 0.48) * (lookUp - overhead),
+        1.471,
+        tilt
+      ),
       mix(twist * 0.28, 0.581, tilt),
       roll * 0.51,
       'YXZ'
@@ -1563,12 +1617,13 @@ export function createWarrior({ color = '#b52820', hat = 'kasa', near = true } =
     for (const { s: sign, arm, forearm, shoulder, hand, thigh, shin, foot } of limbs) {
       const lostArm = cut === (sign === -1 ? 'leftArm' : 'rightArm')
       const lostLeg = cut === (sign === -1 ? 'leftLeg' : 'rightLeg')
-      const raise = clamp((hilt.y - 1.08) * 1.03, 0, 0.71)
-      shoulder.position.set(sign * 0.221, 0.465 + 0.033 * raise, 0.006)
-      shoulder.rotation.set(0.12 + raise * 0.42, 0, sign * (0.121 + 0.24 * raise + 0.16 * strike))
+      shoulder.rotation.set(
+        0.12 + raise * 0.42,
+        0,
+        sign * (0.121 + 0.24 * raise + 0.16 * strike + 0.17 * recoil)
+      )
       shoulder.visible = !lostArm
       start.copy(shoulder.position).applyQuaternion(body.quaternion).add(body.position)
-      hand.position.copy(hilt).addScaledVector(direction, sign === 1 ? 0 : -0.18)
       hand.quaternion.setFromUnitVectors(UP, direction)
       if (dead) {
         const drop = smooth(elapsed, 0.06, 0.61)
@@ -1583,7 +1638,17 @@ export function createWarrior({ color = '#b52820', hat = 'kasa', near = true } =
         const spin = min(1.1, elapsed) * 4.94
         hand.position.set(sign * 0.539 * cos(spin), -0.024, -0.521 * sin(spin)).add(start)
       }
-      solve(arm, forearm, start, hand.position, sign * 0.86, -0.875, 0.289, 0.339, 0.31)
+      solve(
+        arm,
+        forearm,
+        start,
+        hand.position,
+        sign * 0.86,
+        -0.875,
+        0.289 - 0.8 * raise * reaching,
+        upperArm,
+        lowerArm
+      )
 
       const cycle = gait + (sign === 1 ? 0 : PI)
       const swing = (Math.asin(sin(cycle)) * 2) / PI

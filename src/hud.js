@@ -2,6 +2,7 @@ import './hud.css'
 import { Vector3 } from 'three'
 import { distance, province, rank, CAPTURE_RADIUS, RESPAWN } from '../shared/realm.js'
 import { icon } from './art.js'
+import { sound } from './sound.js'
 const $ = (s) => document.getElementById(s)
 const set = (el, text) => {
   if (el.textContent !== text) el.textContent = text
@@ -9,13 +10,17 @@ const set = (el, text) => {
 const point = new Vector3()
 export function createHUD(s, { settings, online }) {
   const labels = new Map(),
-    root = $('labels')
+    root = $('labels'),
+    backswing = $('backswing'),
+    objective = $('objective')
   root.replaceChildren()
   set($('myName'), settings.name)
   $('keys').innerHTML = (online ? '<kbd>M</kbd> Provinces' : '<kbd>R</kbd> Restart') + ' <kbd>Esc</kbd> Menu'
   let notice = 0,
     flash = 0,
-    hints = 13
+    hints = 13,
+    fullyDrawn = false,
+    opening = null
   function announce(text, t = 1.6) {
     set($('notice'), text)
     notice = t
@@ -25,7 +30,10 @@ export function createHUD(s, { settings, online }) {
     if (e.type === 'capture')
       announce(name + ' took ' + s.sites[e.site].name + (e.from === s.id ? '  +35' : ''))
     if (e.type === 'full') announce('Province full')
-    if (e.type === 'parry' && e.from === s.id) announce('Deflected', 0.64)
+    if ((e.type === 'parry' || e.type === 'clash') && e.opening > 0) {
+      if (e.from === s.id || e.to === s.id) opening = { id: e.to, duration: e.opening }
+      if (e.type === 'parry' && e.from === s.id) sound('counter', 0.65 + 0.35 * e.power)
+    } else if (e.type === 'parry' && e.from === s.id) announce('Deflected', 0.64)
     if (e.type === 'kill' && online && e.from === s.id)
       announce(s.roster.get(e.to)?.name + ' defeated  +' + e.award)
     if ((e.type === 'hit' || e.type === 'kill') && e.to === s.id) flash = 1
@@ -36,16 +44,35 @@ export function createHUD(s, { settings, online }) {
     notice -= dt
     $('notice').style.opacity = notice > 0 ? 1 : 0
     $('damage').style.opacity = flash
-    $('hint').style.opacity = hints > 0 && me.hp && (online || s.fighters[1]?.hp) ? 1 : 0
-    $('guard').hidden = me.mode !== 'guard'
-    if (me.mode === 'guard') {
-      // Read the solved blade back in shoulder space, so this cue shows
-      // current guard position even when the grip passes behind the hat.
-      const right = (v) => (v.x - me.x) * Math.cos(me.yaw) - (v.z - me.z) * Math.sin(me.yaw)
-      const offset = (right(me.hilt) - 0.285) * 41,
-        lift = (0.895 - me.hilt.y) * 38
-      const angle = (Math.atan2(right(me.tip) - right(me.hilt), me.tip.y - me.hilt.y) * 180) / Math.PI
-      $('guardPose').setAttribute('transform', 'translate(' + offset + ' ' + lift + ') rotate(' + angle + ')')
+    const fighting = me.hp > 0 && (online || s.fighters[1]?.hp > 0)
+    const attacking = fighting && me.mode === 'attack'
+    $('hint').style.opacity = hints > 0 && fighting && !attacking ? 1 : 0
+    // A committed swing returns to zero while the button can still be held.
+    // Wait for a fresh pull before asking the player to draw again.
+    const ready = me.windup === 1
+    fullyDrawn = attacking && (fullyDrawn || ready)
+    backswing.hidden = !attacking || (fullyDrawn && me.windup === 0)
+    if (!backswing.hidden) {
+      backswing.classList.toggle('ready', ready)
+      set($('swingCue'), ready ? 'Swing through' : 'Draw back')
+      $('drawFill').style.transform = 'scaleX(' + me.windup + ')'
+    }
+    $('guard').hidden = !fighting || me.mode !== 'guard'
+    if (!$('guard').hidden) {
+      // Project both solved endpoints onto the shoulder plane. SVG's Y axis
+      // points down and the dial's origin is the center of the torso.
+      const cosYaw = Math.cos(me.yaw),
+        sinYaw = Math.sin(me.yaw)
+      const right = (p) => (p.x - me.x) * cosYaw - (p.z - me.z) * sinYaw
+      const hx = right(me.hilt),
+        hy = 1.21 - me.hilt.y,
+        tx = right(me.tip),
+        ty = 1.21 - me.tip.y
+      // Fit large recovery poses without distorting the angle or clipping the grip.
+      const scale = 29 / Math.max(1, Math.hypot(hx, hy), Math.hypot(tx, ty))
+      const angle = (Math.atan2(ty - hy, tx - hx) * 180) / Math.PI
+      $('guardPose').setAttribute('transform', `translate(${hx * scale} ${hy * scale}) rotate(${angle})`)
+      $('guardBlade').setAttribute('x2', Math.hypot(tx - hx, ty - hy) * scale)
     }
     $('health').style.transform = 'scaleX(' + me.hp * 0.01 + ')'
     $('stamina').style.transform = 'scaleX(' + me.stamina * 0.01 + ')'
@@ -100,7 +127,19 @@ export function createHUD(s, { settings, online }) {
         ? 'Move or drag to begin'
         : 'You   ' + s.stats.kills + '   —   ' + s.stats.deaths + '   Takeshi'
     }
-    set($('objective'), obj)
+    // A recovering fighter can still guard. Read recovery from the current
+    // simulation snapshot so this cue ends as soon as attacks are available.
+    if (!opening && me.recovery > 0) opening = { id: me.id, duration: me.recovery }
+    if (opening) {
+      const blocked = s.fighters.find((f) => f.id === opening.id)
+      if (fighting && blocked?.hp && blocked.recovery > 0) {
+        obj = blocked.id === s.id ? 'Attack delayed' : 'Counter'
+        objective.style.setProperty('--remaining', Math.min(1, blocked.recovery / opening.duration))
+      } else opening = null
+    }
+    objective.classList.toggle('opening', !!opening)
+    objective.classList.toggle('delayed', opening?.id === me.id)
+    set(objective, obj)
     for (const [id, tag] of labels)
       if (!used.has(id)) {
         tag.remove()

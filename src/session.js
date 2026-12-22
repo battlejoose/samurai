@@ -1,5 +1,5 @@
 import { createFighter, step, botInput } from '../shared/sim.js'
-import { angleDiff, neutral } from '../shared/realm.js'
+import { angleDiff, neutral, mergeDrag } from '../shared/realm.js'
 import { decodeSnapshot } from '../shared/wire.js'
 
 export function connect({ settings, fail }, onSpawn) {
@@ -15,6 +15,7 @@ export function connect({ settings, fail }, onSpawn) {
     stopped = false,
     latest = [],
     lastList,
+    guarding = false,
     lastPing = 0,
     sequence = 0
   let packet = neutral(0)
@@ -50,8 +51,9 @@ export function connect({ settings, fail }, onSpawn) {
         packet = neutral(input.yaw)
       }
       packet = { ...input, dx: packet.dx + input.dx, dy: packet.dy + input.dy }
-      if (input.dash || sequence >= 1 / 90) {
+      if (input.dash || (input.guard && !guarding) || sequence >= 1 / 90) {
         sequence = 0
+        guarding = input.guard
         send({ type: 'move', ...packet })
         packet = neutral(input.yaw)
       }
@@ -109,6 +111,7 @@ export function connect({ settings, fail }, onSpawn) {
     }
     if (msg.type === 'spawn') {
       packet = neutral(msg.yaw)
+      guarding = false
       onSpawn(msg.yaw)
     }
     if (msg.type === 'roster') {
@@ -160,15 +163,7 @@ export function training({ settings }, onSpawn) {
       if (s.waiting && !input.attack && !input.guard && !input.dash && !input.moveX && !input.moveZ) return
       s.waiting = false
       debt += dt
-      const held = (pending.dx || pending.dy) && !input.attack && !input.guard
-      pending = {
-        ...input,
-        attack: held ? pending.attack : input.attack,
-        guard: held ? pending.guard : input.guard,
-        dx: pending.dx + input.dx,
-        dy: pending.dy + input.dy,
-        dash: input.dash || pending.dash,
-      }
+      pending = { ...input, ...mergeDrag(pending, input) }
       const [me, rival] = s.fighters
       while (debt >= tick) {
         debt -= tick

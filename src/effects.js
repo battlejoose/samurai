@@ -74,6 +74,28 @@ export function effects(scene, settings) {
     if ((blood && !settings.gore) || (!blood && !['parry', 'clash'].includes(e.type))) return
     const heavy = e.type === 'kill'
     const angle = Math.random() * Math.PI * 2
+    if (e.type === 'parry' && e.opening > 0) {
+      // A short white-hot burst at the contact point, visible from any angle.
+      for (let i = 0; i < 18; i++) {
+        const a = angle + i * 2.4
+        const y = (i + 0.5) / 9 - 1
+        const speed = 2.3 + e.power * 1.45
+        const radial = speed * Math.sqrt(1 - y * y)
+        drops.push({
+          x: e.x,
+          y: e.y,
+          z: e.z,
+          vx: Math.cos(a) * radial,
+          vy: speed * y,
+          vz: Math.sin(a) * radial,
+          r: random(0.007, 0.011),
+          t: 0,
+          ttl: random(0.1, 0.16),
+          blood: false,
+          color: i % 3 ? 0xfffbe9 : 0xffda78,
+        })
+      }
+    }
     const count = blood ? (heavy ? 235 : 72) : e.type === 'parry' ? 80 : 42
     for (let i = 0; i < count; i++) {
       const a = angle + random(-1, 1) * (i % 3 ? 1.2 : 3.14)
@@ -144,11 +166,12 @@ export function effects(scene, settings) {
         trails.delete(id)
       }
     for (const f of fighters) {
-      if (!trails.has(f.id) && f.mode !== 'attack') continue
+      const tracing = f.mode === 'attack' || (f.mode === 'stagger' && f.recovery > 0)
+      if (!trails.has(f.id) && !tracing) continue
       if (!trails.has(f.id)) trails.set(f.id, ribbon())
       const { mesh, samples, pos } = trails.get(f.id)
       for (const v of samples) v.age += dt
-      if (f.mode === 'attack') samples.unshift({ a: f.hilt, b: f.tip, age: 0 })
+      if (tracing) samples.unshift({ a: f.hilt, b: f.tip, age: 0 })
       while (samples.length && (samples.length > 7 || samples.at(-1).age > 0.086)) samples.pop()
       mesh.visible = samples.length > 1
       if (!mesh.visible) continue

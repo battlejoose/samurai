@@ -14,10 +14,13 @@ const mix = (a, b, t) => ({
 // Closest points on two finite segments. s and t are also the interpolation
 // weights for computing contact velocities, so speed near a grip differs
 // from speed near a tip. Both segments always have positive length.
-function contact(p, q, a, b, radius) {
+function contact(p, q, a, b, radius, vertical = 1) {
   const u = sub(q, p),
     v = sub(b, a),
     w = sub(p, a)
+  u.y *= vertical
+  v.y *= vertical
+  w.y *= vertical
   const uu = dot(u, u),
     vv = dot(v, v),
     uv = dot(u, v)
@@ -33,6 +36,7 @@ function contact(p, q, a, b, radius) {
   const r = mix(p, q, s),
     k = mix(a, b, t),
     delta = sub(r, k)
+  delta.y *= vertical
   if (dot(delta, delta) <= radius * radius) return { point: mix(r, k, 0.5), s, t }
 }
 
@@ -88,10 +92,30 @@ function swatting(f, opponent) {
   return (
     f.mode === 'guard' &&
     opponent.mode !== 'guard' &&
-    !opponent.blade.load &&
+    !opponent.recovery &&
     b.push > 0.4 &&
-    b.rightV ** 2 + b.heightV ** 2 + b.depthV ** 2 + b.pitchV ** 2 > 2.25
+    b.rightV ** 2 + b.heightV ** 2 + b.depthV ** 2 + b.yawV ** 2 + b.pitchV ** 2 > 2.25
   )
+}
+
+function exposed(f) {
+  return f.stun || (f.recovery && f.mode !== 'guard')
+}
+
+function bladeContact(p, q, radius) {
+  const hit = contact(p.h, p.t, q.h, q.t, radius)
+  if (hit) return hit
+  // A low sweep can pass the guard at knee height and reach the shin
+  // farther down its arc. Allow vertical clearance only along a lowered
+  // guard, keeping the same depth and lateral limits as every other block.
+  const guard = p.f.mode === 'guard' ? p : q.f.mode === 'guard' ? q : null
+  if (!guard || guard.f.blade.aimY > -0.35 || (guard.h.y + guard.t.y) / 2 > 0.95) return
+  const low = contact(p.h, p.t, q.h, q.t, radius, radius / 0.31)
+  if (low) {
+    const attack = guard === p ? q : p
+    const t = guard === p ? low.t : low.s
+    if (attack.h.y + t * (attack.t.y - attack.h.y) < 1) return low
+  }
 }
 
 function sweep(a, b, oldA, oldB, dt, queue) {
@@ -105,7 +129,8 @@ function sweep(a, b, oldA, oldB, dt, queue) {
     dz = a.z - b.z
   const d2 = dx * dx + dz * dz
   if (d2 > 13) return
-  let clash = !a.blade.clang && !b.blade.clang && !a.stun && !b.stun
+  // An undefended recovering blade stays out of the way of the counter.
+  let clash = !a.blade.clang && !b.blade.clang && !exposed(a) && !exposed(b)
   if (d2 > 5.2) attackA = attackB = false
   const radius = a.mode === 'guard' || b.mode === 'guard' ? 0.103 : 0.056
   const n = Math.max(1, Math.ceil((travel(a, oldA) + travel(b, oldB)) / 0.04))
@@ -114,7 +139,7 @@ function sweep(a, b, oldA, oldB, dt, queue) {
     const p = sample(a, oldA, time),
       q = sample(b, oldB, time)
     if (clash) {
-      const hit = contact(p.h, p.t, q.h, q.t, radius)
+      const hit = bladeContact(p, q, radius)
       if (hit) {
         const va = velocity(a, oldA, hit.s, dt)
         const vb = velocity(b, oldB, hit.t, dt)
@@ -154,25 +179,50 @@ function push(f, source, impulse) {
 // some tangential velocity while reversing the motion along the impact.
 function rebound(f, incoming, impulse, stagger) {
   const b = f.blade
-  const theta = b.yaw - f.yaw
-  const yawForce = incoming.x * Math.cos(theta) + incoming.z * Math.sin(theta)
-  const pitchForce =
-    incoming.y * Math.cos(b.pitch) -
-    Math.sin(b.pitch) * (incoming.x * Math.sin(theta) - incoming.z * Math.cos(theta))
+  // Project the impulse onto the tangents of the radial pose in sim.js.
+  const side = incoming.x * Math.cos(f.yaw) - incoming.z * Math.sin(f.yaw)
+  const forward = -incoming.x * Math.sin(f.yaw) - incoming.z * Math.cos(f.yaw)
+  const angle = Math.hypot(b.yaw, b.pitch)
+  const radial = angle ? (side * b.yaw + incoming.y * b.pitch) / angle : 0
+  const k = angle ? Math.sin(angle) / angle : 1
+  const delta = angle ? (radial * (Math.cos(angle) - k) - forward * Math.sin(angle)) / angle : 0
+  const yawForce = k * side + b.yaw * delta
+  const pitchForce = k * incoming.y + b.pitch * delta
   b.yawV = b.yawV * 0.17 + yawForce * impulse
   b.pitchV = b.pitchV * 0.17 + pitchForce * impulse
   b.depthV = -1.8 * impulse
   if (!stagger) return
   b.recoilX = Math.max(-1.65, Math.min(1.65, b.yaw + 0.115 * b.yawV))
   b.recoilY = Math.max(-1.23, Math.min(1.48, b.pitch + 0.115 * b.pitchV))
-  b.striking = b.ready = false
-  b.load = b.commit = f.dashTime = f.windup = 0
+  b.striking = false
+  b.commit = f.dashTime = f.windup = 0
   f.stun = stagger
   f.mode = 'stagger'
 }
 
+// The contact impulse chooses which side the weapon flies to. Even a
+// vertical deflection rolls away from center, exposing a clear return path.
+function turnAside(attacker, incoming, swat, parry) {
+  const b = attacker.blade
+  rebound(attacker, incoming, 0.75 + swat, 0)
+  const length = Math.hypot(b.yawV, b.pitchV)
+  const lift = Math.min(0.66, Math.max(-0.51, b.pitchV / Math.max(0.01, length)))
+  const side = Math.abs(b.yawV) > 0.25 ? Math.sign(b.yawV) : b.yaw < 0 ? -1 : 1
+  const across = side * Math.sqrt(1 - lift * lift)
+  const arc = parry ? 2.04 + 0.4 * swat : 1.42 + 0.25 * swat
+  const impulse = parry ? 22 + 6 * swat : 12 + 5 * swat
+  b.yawV = across * impulse
+  b.pitchV = lift * impulse
+  b.recoilX = across * arc
+  b.recoilY = lift * arc
+  b.striking = false
+  b.commit = attacker.windup = attacker.dashTime = 0
+  attacker.mode = 'stagger'
+  attacker.recovery = parry ? 0.71 + 0.27 * swat : 0.62 + 0.08 * swat
+}
+
 function deflect({ a, b, point, rel, va, vb }, events) {
-  if (a.blade.clang || b.blade.clang || a.stun || b.stun) return
+  if (a.blade.clang || b.blade.clang || exposed(a) || exposed(b)) return
   const guard = a.mode === 'guard' ? a : b.mode === 'guard' ? b : null
   const passive = a.mode === 'idle' ? a : b.mode === 'idle' ? b : null
   const speed = norm(rel)
@@ -181,7 +231,8 @@ function deflect({ a, b, point, rel, va, vb }, events) {
   a.blade.clang = b.blade.clang = 0.145
   let type = 'clash',
     from = a,
-    to = b
+    to = b,
+    opening = 0
   if (passive && !(guard && passive.windup > 0.2)) {
     // A loose blade is pushed aside. It cannot absorb the whole attack.
     const attacker = passive === a ? b : a
@@ -194,19 +245,28 @@ function deflect({ a, b, point, rel, va, vb }, events) {
   } else if (guard) {
     from = guard
     to = guard === a ? b : a
-    const swat = clamp(guard.blade.push * 0.82 + norm(guard === a ? va : vb) / 16)
+    const contactVelocity = guard === a ? va : vb
+    const motion = sub(contactVelocity, { x: guard.vx, y: 0, z: guard.vz })
+    const incoming = guard === a ? rel : reverse
+    const opposition = Math.max(0, dot(motion, incoming) / speed)
+    const swat = clamp(guard.blade.push * 0.82 + opposition / 12)
     const cost = (7 + 11 * power) * (1 - swat * 0.6)
     const broken = guard.stamina < cost
     guard.stamina = Math.max(0, guard.stamina - cost)
     guard.breath = 0.3
-    if (swat > 0.32 && !broken) type = 'parry'
+    if (swat > 0.32 && guard.blade.push > 0.16 && !broken) type = 'parry'
     rebound(guard, guard === a ? reverse : rel, broken ? 0.88 : 0.18, broken ? 0.46 : 0)
     if (!broken) {
-      rebound(to, guard === a ? rel : reverse, 0.56 + 0.57 * swat, 0.18 + 0.36 * swat)
-      push(to, guard, 0.43 + 1.94 * swat)
-      to.hitStop = 0.037
+      turnAside(to, incoming, swat, type === 'parry')
+      opening = to.recovery
+      guard.recovery = 0
+      // The interrupted stroke is already over. A clash cooldown here
+      // would also suppress an immediate guard against a fresh attack.
+      guard.blade.clang = to.blade.clang = 0
+      // Spend the impulse on the blade, keeping both players in reach.
+      push(to, guard, 0.24 + 0.34 * swat)
     }
-    push(guard, to, broken ? 2 : 0.85 * (1 - swat))
+    push(guard, to, broken ? 2 : 0.25 * (1 - swat))
   } else {
     const weight = (norm(va) - norm(vb)) / (norm(va) + norm(vb))
     rebound(a, reverse, 0.64 - 0.23 * weight, 0.225 - 0.095 * weight)
@@ -215,22 +275,32 @@ function deflect({ a, b, point, rel, va, vb }, events) {
     push(b, a, 0.8 + 0.4 * weight)
     a.hitStop = b.hitStop = 0.043
   }
-  events.push({ type, from: from.id, to: to.id, ...point, power: passive ? power * 0.4 : power })
+  events.push({ type, from: from.id, to: to.id, ...point, power: passive ? power * 0.4 : power, opening })
 }
 
-function injure({ a, b, va, point, zone, scale }, events) {
-  if (!b.hp || a.blade.contacted) return
+// Return travel in fractions of the available draw along this axis.
+const minArc = 0.32
+const fullArc = 0.68
+
+function injure({ a, b, va, point, zone, scale, time }, events) {
+  const blade = a.blade
+  if (!b.hp || blade.contacted) return
+  // Only credit motion up to the sampled contact, never the follow-through.
+  const arc = blade.sweepStart + time * (blade.sweep - blade.sweepStart)
   const rel = sub(va, { x: b.vx, y: 0, z: b.vz })
   const speed = norm(rel)
-  if (speed < 2.7) return
-  const power = clamp((speed - 2.35) / 15.8) * (0.7 + 0.3 * Math.min(1, a.stamina / 27))
-  const damage = Math.round(scale * (9 + 74 * power))
-  a.blade.contacted = true
-  a.blade.followX = a.blade.yawV
-  a.blade.followY = a.blade.pitchV
-  a.blade.rearm = 0.14
-  a.blade.yawV *= 0.7
-  a.blade.pitchV *= 0.7
+  const sweep = clamp((arc - minArc) / (fullArc - minArc)) ** 2
+  const travel = Math.min(blade.strength, sweep)
+  const impact = clamp((speed - 3) / 18) * (0.7 + 0.3 * Math.min(1, a.stamina / 27))
+  const power = travel * impact
+  // Even the most favorable contact cannot bypass the travel requirement.
+  const damage = Math.round(travel * Math.min(100, scale * 130 * impact))
+  // Even a graze uses up the stroke. Don't let the blade gain power
+  // while already inside a target, or stagger them for a zero-damage hit.
+  blade.contacted = true
+  if (!damage) return
+  blade.yawV *= 0.7
+  blade.pitchV *= 0.7
   b.hp = Math.max(0, b.hp - damage)
   a.hitStop = b.hitStop = 0.012 + power * 0.034
   if (b.hp) {
@@ -239,7 +309,7 @@ function injure({ a, b, va, point, zone, scale }, events) {
   } else {
     b.mode = 'dead'
     b.death = zone
-    b.stun = b.dashTime = b.windup = b.vx = b.vz = 0
+    b.stun = b.recovery = b.dashTime = b.windup = b.vx = b.vz = 0
     b.blade.striking = false
   }
   events.push({ type: b.hp ? 'hit' : 'kill', from: a.id, to: b.id, ...point, power, zone, damage })
